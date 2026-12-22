@@ -1,0 +1,95 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T2A]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage[russian]{babel}
+\else
+  \usepackage{fontspec}
+  \setmainfont{DejaVu Serif}
+  \setsansfont{DejaVu Sans}
+  \setmonofont{DejaVu Sans Mono}
+  \usepackage{babel}
+  \babelprovide[main,import]{russian}
+\fi
+
+\usepackage[margin=1.6cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+\usepackage{titlesec}
+\titleformat*{\section}{\normalsize\bfseries}
+\titlespacing*{\section}{0pt}{6pt}{2pt}
+
+\begin{document}
+\raggedright
+
+{\large\textbf{Линейная регрессия: прогноз стоимости жилья (California Housing)}}\\[2pt]
+Домашнее задание, неделя 06. Tech Orda, курс ML \& AI.
+
+\section*{1. Задача и данные}
+20\,640 районов Калифорнии, цель $y$: \texttt{median\_house\_value}. 207 пропусков в \texttt{total\_bedrooms}
+заполнены медианой (распределение скошено вправо). Разбиение train/test 80/20 (seed 42).
+
+\section*{2. Как построена модель}
+Признаки добавлялись по одному (1--8 исходных), затем созданы признаки-отношения (\texttt{rooms\_per\_household} и др.)
+и \texttt{ocean\_proximity} закодирован one-hot (точка отсчёта: \texttt{<1H OCEAN}). Лучшая модель, 13 столбцов:
+\[
+\hat{y} = w_0 + w_1 x_1 + w_2 x_2 + \dots + w_{13} x_{13}
+\]
+\begin{itemize}
+  \item $\hat{y}$: прогноз стоимости жилья для района;
+  \item $w_0$ (\texttt{intercept\_}, свободный член): прогноз при всех признаках, равных нулю. Здесь $w_0 \approx -2\,368\,238$:
+        самостоятельного смысла нет, нулевые координаты и доход нереальны;
+  \item $w_1,\dots,w_{13}$ (\texttt{coef\_}, веса, наклон): на сколько меняется прогноз, если признак растёт на 1
+        при остальных неизменных. Например, вес \texttt{median\_income} $\approx 38\,766$: рост дохода на 1 (10 тыс.\ \$)
+        увеличивает прогноз на 38.8 тыс.; у категории INLAND вес $\approx -39\,488$ (дешевле на 39.5 тыс.).
+\end{itemize}
+
+\section*{3. Как находятся веса: метод наименьших квадратов (OLS)}
+Веса подбираются так, чтобы сумма квадратов ошибок $\sum (y_i - \hat{y}_i)^2$ была минимальной.
+
+\textbf{Один признак.} Формулы через суммы:
+\[
+w_1 = \frac{\sum (x_i - \bar{x})(y_i - \bar{y})}{\sum (x_i - \bar{x})^2},
+\qquad
+w_0 = \bar{y} - w_1 \bar{x}
+\]
+Для \texttt{total\_bedrooms}: $w_0 = 200\,065.04$, $w_1 = 13.24$, точно как у \texttt{LinearRegression}.
+
+\textbf{Много признаков.} Матричная формула, где $A$: признаки train со столбцом единиц слева
+(вес этого столбца и есть $w_0$):
+\[
+w = (A^{\top}A)^{-1}A^{\top}y
+\]
+Для лучшей модели все 14 коэффициентов, найденные в NumPy, совпали с \texttt{LinearRegression}.
+
+\textbf{Свойства OLS} (проверены в коде, значения $\approx 0$ с точностью до округления):
+\[
+\sum_{i}(y_i - \hat{y}_i) = 0, \qquad \sum_{i} x_{ij}\,(y_i - \hat{y}_i) = 0 \;\text{ для каждого признака } j
+\]
+
+\section*{4. Качество и проверка}
+\begin{tabular}{lcccc}
+\toprule
+Модель & MAE & RMSE & $R^2$ test & $R^2$ CV (5 фолдов) \\
+\midrule
+1 признак (\texttt{total\_bedrooms}) & 90\,375 & 114\,312 & 0.003 & --- \\
+8 исходных признаков & 51\,810 & 71\,133 & 0.614 & 0.633 ± 0.021 \\
+\textbf{9 признаков + ocean\_proximity} & \textbf{50\,552} & \textbf{69\,840} & \textbf{0.628} & \textbf{0.644 ± 0.019} \\
+\bottomrule
+\end{tabular}
+
+При разных \texttt{test\_size} и seed $R^2$ одной модели менялся от 0.613 до 0.641, поэтому сравнение сделано кросс-валидацией.
+
+\section*{5. Вывод}
+Модель объясняет около 64\% разброса цен, средняя ошибка около 50 тыс. Ограничения: нелинейные эффекты
+(побережье, сочетание координат) не учтены; признаки-суммы по району сильно коррелируют (0.86--0.97), поэтому
+отдельные веса неустойчивы; цена обрезана сверху на 500\,001.
+
+\end{document}
